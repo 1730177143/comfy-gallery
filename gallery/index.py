@@ -316,7 +316,7 @@ class GalleryIndex:
 
     def query(self, folder: str = "", text: str = "", sort: str = "newest", root_id: str = "",
               offset: int = 0, limit: int = 60, base: str = "",
-              only_ids: list[str] | None = None) -> dict[str, Any]:
+              only_ids: list[str] | None = None, recursive: bool = True) -> dict[str, Any]:
         clauses: list[str] = []
         params: list[Any] = []
         if only_ids is not None:
@@ -330,8 +330,13 @@ class GalleryIndex:
             params.append(root_id)
         folder = folder.strip("/")
         if folder:
-            clauses.append("(folder = ? OR folder LIKE ?)")
-            params.extend([folder, f"{folder}/%"])
+            if recursive:
+                clauses.append("(folder = ? OR folder LIKE ?)")
+                params.extend([folder, f"{folder}/%"])
+            else:
+                # Only what sits directly in this folder, ignoring subfolders.
+                clauses.append("folder = ?")
+                params.append(folder)
         if base:
             # A single space is the sentinel for "no base model detected".
             clauses.append("base_model = ?")

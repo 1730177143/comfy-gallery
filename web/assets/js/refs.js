@@ -24,6 +24,7 @@ export const dom = {
   searchClear: document.getElementById("search-clear"),
   sort: document.getElementById("sort-select"),
   refresh: document.getElementById("refresh-btn"),
+  scopeToggle: document.getElementById("scope-toggle"),
   layoutToggle: document.getElementById("layout-toggle"),
   layoutToggleDialog: document.getElementById("layout-toggle-dialog"),
   lightbox: document.getElementById("lightbox"),

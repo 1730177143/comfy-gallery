@@ -188,6 +188,21 @@ if with_model:
     cleared = gallery.item(subject["id"])["entry"]
     check(cleared["base_source"] == "auto", "reset restores the detected base")
 
+# --- folder scope: with subfolders, or only this folder ----------------------
+nested = OUTPUT / "nest"
+(nested / "sub").mkdir(parents=True, exist_ok=True)
+shutil.copy2(bare, nested / "top.png")
+shutil.copy2(bare, nested / "sub" / "deep.png")
+gallery._scan(force=True)
+
+with_children = gallery.query(folder="nest", limit=10)
+only_here = gallery.query(folder="nest", limit=10, recursive=False)
+check(with_children["total"] == 2, "a parent folder includes its subfolders",
+      with_children["total"])
+check(only_here["total"] == 1, "non-recursive scope excludes subfolders", only_here["total"])
+check(all(item["folder"] == "nest" for item in only_here["items"]),
+      "non-recursive rows really are in that folder only")
+
 # --- NovelAI's hidden (steganographic) metadata ------------------------------
 # The prompt sits in the low bit of each alpha value; nothing is in the chunks.
 def write_stealth_png(path, wrapper: dict) -> None:

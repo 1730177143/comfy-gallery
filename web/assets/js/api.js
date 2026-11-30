@@ -18,13 +18,15 @@ async function requestJSON(url, options) {
 }
 
 export async function fetchItems({
-  folder = "", root = "", base = "", fav = 0, query = "", sort = "newest", offset = 0, limit = 60,
+  folder = "", root = "", base = "", fav = 0, query = "", sort = "newest", offset = 0,
+  limit = 60, subfolders = 1,
 }) {
   const params = new URLSearchParams({
     folder, root, base, q: query, sort,
     offset: String(offset), limit: String(limit),
   });
   if (fav) params.set("fav", "1");
+  if (!subfolders) params.set("subfolders", "0");
   return requestJSON(`${BASE}/items?${params.toString()}`);
 }
 

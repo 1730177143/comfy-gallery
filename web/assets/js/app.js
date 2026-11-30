@@ -13,6 +13,7 @@ import { sendWorkflowToCanvas } from "./send.js";
 import { dom } from "./refs.js";
 import { el, clear, toast, formatNumber, svgIcon } from "./dom.js";
 
+const SCOPE_KEY = "comfy-gallery:scope";
 const PAGE_SIZE = 60;
 
 const state = {
@@ -35,6 +36,8 @@ const state = {
   columns: 0,
   wheelNavigate: false,
   clickCloseViewer: true,
+  // Include images from subfolders when a parent folder is selected.
+  subfolders: localStorage.getItem(SCOPE_KEY) !== "self",
   selectMode: false,
   picked: new Set(),
   pending: new Map(),
@@ -54,6 +57,37 @@ let pendingTicker = null;
 let observer = null;
 let pollTimer = null;
 let searchTimer = null;
+
+/** Find the tree node of one folder, so its children can be inspected. */
+function folderNode(folder, rootId, nodes) {
+  for (const node of nodes || []) {
+    if (node.folder === folder && (!rootId || node.root_id === rootId)) return node;
+    const found = folderNode(folder, rootId, node.children);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The scope switch only makes sense for a folder that has subfolders. */
+function syncScope() {
+  const node = state.folder ? folderNode(state.folder, state.root, state.sidebar.tree) : null;
+  const hasChildren = Boolean(node && (node.children || []).length);
+  if (dom.scopeToggle) {
+    dom.scopeToggle.hidden = !hasChildren;
+    const wantSelf = !state.subfolders;
+    for (const button of dom.scopeToggle.querySelectorAll("[data-scope]")) {
+      const pressed = (button.dataset.scope === "self") === wantSelf;
+      button.setAttribute("aria-pressed", String(pressed));
+    }
+  }
+}
+
+/** "All subfolders" or "this folder only". */
+function applyScope(includeSubfolders, persist = true) {
+  state.subfolders = includeSubfolders !== false;
+  if (persist) localStorage.setItem(SCOPE_KEY, state.subfolders ? "all" : "self");
+  syncScope();
+}
 
 /* ---------- status ---------- */
 
@@ -144,6 +178,7 @@ async function loadPage(reset) {
       sort: state.sort,
       offset: state.offset,
       limit: PAGE_SIZE,
+      subfolders: state.subfolders ? 1 : 0,
     });
     state.total = data.total;
     state.scan = data.scan || state.scan;
@@ -182,6 +217,7 @@ async function loadSidebar() {
       bases: data.bases || [],
     };
     drawSidebar();
+    syncScope();
   } catch (error) {
     console.error("gallery: could not load folders", error);
   }
@@ -196,6 +232,7 @@ function drawSidebar() {
     onSelect: (patch) => {
       Object.assign(state, patch);
       drawSidebar();
+      syncScope();
       manager.syncSelectBar();
       loadPage(true);
     },
@@ -483,6 +520,17 @@ function bindEvents() {
   dom.detailToggle.addEventListener("click", (event) => {
     const button = event.target.closest("[data-detail-mode]");
     if (button) setDetailMode(button.dataset.detailMode);
+  });
+
+  // "With subfolders" / "This folder only" — only visible for a folder that has
+  // subfolders, so it never offers a choice that cannot change anything.
+  dom.scopeToggle.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-scope]");
+    if (!button) return;
+    const includeSubfolders = button.dataset.scope === "all";
+    if (includeSubfolders === state.subfolders) return;
+    applyScope(includeSubfolders);
+    loadPage(true);
   });
 
   dom.detailPrev.addEventListener("click", () => stepSelection(-1));

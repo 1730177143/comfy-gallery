@@ -533,3 +533,25 @@
 }
 
 #rebuild-percent { font-size: 11px; color: var(--muted); min-width: 34px; text-align: right; }
+
+/* ---------- folder scope switch ---------- */
+
+.scope-toggle { margin-left: 2px; }
+
+.scope-toggle .seg {
+  padding: 0 9px;
+  gap: 0;
+}
+
+.scope-toggle .seg-text { font-size: 11px; white-space: nowrap; }
+
+/* With three segmented groups the toolbar gets crowded; the wording can go. */
+@media (max-width: 1180px) {
+  .scope-toggle .seg-text { display: none; }
+  .scope-toggle .seg::before {
+    content: "⤵";
+    font-size: 12px;
+    line-height: 1;
+  }
+  .scope-toggle .seg[data-scope="self"]::before { content: "•"; }
+}

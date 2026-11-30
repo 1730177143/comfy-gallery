@@ -136,6 +136,7 @@ async def api_items(request: web.Request) -> web.StreamResponse:
         offset=_int_param(request, "offset", 0, 0, 1_000_000),
         limit=_int_param(request, "limit", int(settings.get("page_size") or 60), 1, 200),
         only_ids=only_ids,
+        recursive=request.query.get("subfolders", "1") != "0",
     )
     starred = set(favorites)
     items = [{**item, "favorite": item["id"] in starred} for item in result["items"]]

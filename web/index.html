@@ -76,6 +76,18 @@
           </button>
         </div>
 
+        <div class="segmented scope-toggle" id="scope-toggle" role="group" hidden
+             data-i18n-attr="aria-label:scope.label">
+          <button type="button" data-scope="all" class="seg"
+                  data-i18n-attr="title:scope.allHint;aria-label:scope.all">
+            <span class="seg-text" data-i18n="scope.all">With subfolders</span>
+          </button>
+          <button type="button" data-scope="self" class="seg"
+                  data-i18n-attr="title:scope.selfHint;aria-label:scope.self">
+            <span class="seg-text" data-i18n="scope.self">This folder only</span>
+          </button>
+        </div>
+
         <div class="segmented" id="detail-toggle" role="group" data-i18n-attr="aria-label:detail.label">
           <button type="button" data-detail-mode="side" class="seg" data-i18n-attr="title:detail.side;aria-label:detail.side">
             <span class="seg-icon seg-side" aria-hidden="true"></span>

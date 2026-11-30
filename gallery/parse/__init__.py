@@ -6,10 +6,11 @@ from typing import Any
 
 from .a1111 import build_from_a1111
 from .novelai import build_from_novelai, looks_like_novelai
+from .stealth_prompt import build_from_stealth_prompt
 from .recipe import build_from_prompt, build_search_blob
 
 __all__ = ["build_recipe", "build_search_blob", "build_from_a1111", "build_from_novelai",
-           "build_from_prompt", "looks_like_novelai"]
+           "build_from_prompt", "build_from_stealth_prompt", "looks_like_novelai"]
 
 
 def build_recipe(payload: dict[str, Any]) -> dict[str, Any]:
@@ -37,6 +38,9 @@ def build_recipe(payload: dict[str, Any]) -> dict[str, Any]:
 
     if looks_like_novelai(payload):
         return build_from_novelai(payload)
+
+    if payload.get("stealth_text"):
+        return build_from_stealth_prompt(payload)
 
     workflow = payload.get("workflow")
     if isinstance(workflow, dict) and workflow:

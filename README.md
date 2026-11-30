@@ -92,7 +92,8 @@ mklink /J comfy-gallery D:\path\to\comfy-gallery
 | --- | --- |
 | ComfyUI `prompt` | 原生 `SaveImage` 等写入的 API 图，解析最完整 |
 | Automatic1111 `parameters` | ComfyUI-Image-Saver 等写入的扁平参数串，含 `<lora:...>` 标签 |
-| NovelAI `Comment` | NovelAI 写入的 JSON（提示词、uc、steps、scale、seed、sampler、尺寸），旧版 `sd-metadata` 同样支持 |
+| NovelAI `Comment` | NovelAI 写入的 JSON（提示词、uc、steps、scale、seed、sampler、尺寸），旧版 `sd-metadata` 同样支持；V4 / V4.5 的 `v4_prompt` / `char_captions` 折行结构也会展开 |
+| NovelAI 隐写 | 保存时「不带元数据」的图（以及 `sd-webui-stealth-pnginfo` 写的图）把内容藏在 **alpha 通道最低位**，文件里没有任何文本块；按 `stealth_pngcomp`（gzip/deflate）/ `stealth_pnginfo`（原始）解析，列优先与逐行两种顺序都会尝试 |
 | 仅 `workflow` | 只存了编辑器工作流时按核心节点近似读取，面板标注为近似 |
 | 无元数据 | 仍然列出并可浏览，面板标注「无元数据」 |
 

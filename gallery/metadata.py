@@ -74,6 +74,31 @@ def _exif_text(image) -> str | None:
     return str(value)
 
 
+# Chunks that mean "this file says something about how it was made".
+_TEXT_CHUNKS = ("prompt", "workflow", "parameters", "Comment", "Description",
+                "Software", "Source", "sd-metadata")
+
+
+def _has_text(info: dict[str, Any]) -> bool:
+    return any(isinstance(info.get(key), (str, bytes)) and info.get(key) for key in _TEXT_CHUNKS)
+
+
+def _may_hide_text(image) -> bool:
+    """Steganography needs an alpha channel, and a PNG container."""
+    return image.format == "PNG" and "A" in image.getbands()
+
+
+def _read_stealth(image) -> str | None:
+    try:
+        from .parse import stealth  # noqa: PLC0415 - avoids a circular import
+
+        rgba = image.convert("RGBA")
+        found = stealth.decode_rgba(rgba.tobytes(), rgba.width, rgba.height)
+        return found[0] if found else None
+    except Exception:
+        return None
+
+
 def read_payloads(path: Path) -> dict[str, Any]:
     """Return the embedded generation metadata of one file.
 
@@ -102,6 +127,11 @@ def read_payloads(path: Path) -> dict[str, Any]:
             exif_text = None
             if "prompt" not in info and "workflow" not in info:
                 exif_text = _exif_text(image)
+            # NovelAI (and sd-webui-stealth-pnginfo) can hide everything in the
+            # alpha channel's low bit, leaving no text chunk at all.
+            stealth_text = None
+            if not _has_text(info) and _may_hide_text(image):
+                stealth_text = _read_stealth(image)
     except Exception as error:  # corrupt or unsupported file
         payload["error"] = f"{type(error).__name__}: {error}"
         return payload
@@ -124,6 +154,27 @@ def read_payloads(path: Path) -> dict[str, Any]:
         payload["prompt"] = prompt
     if isinstance(workflow, dict):
         payload["workflow"] = workflow
+
+    # The hidden payload is usually a wrapper: Description / Software / Source /
+    # "Generation time" / Comment, where Comment holds the NovelAI JSON.
+    if stealth_text and not any(payload.get(key) for key in
+                                ("comment", "parameters", "prompt", "workflow", "sd_metadata")):
+        payload["stealth"] = True
+        wrapped = _maybe_json(stealth_text)
+        if isinstance(wrapped, dict):
+            for key, field in (("Comment", "comment"), ("Description", "description"),
+                               ("Software", "software"), ("Source", "source"),
+                               ("Parameters", "parameters")):
+                value = wrapped.get(key)
+                if isinstance(value, str) and value.strip() and not payload.get(field):
+                    payload[field] = value
+            if not payload.get("comment") and isinstance(wrapped.get("prompt"), str):
+                # Some writers hide the bare NovelAI JSON instead of a wrapper.
+                payload["comment"] = stealth_text
+        else:
+            # Some tools hide only the prompt text, with no parameters at all.
+            payload["comment"] = stealth_text
+            payload["stealth_text"] = stealth_text
 
     # JPEG/WEBP savers put the same payload in EXIF UserComment.
     if exif_text:

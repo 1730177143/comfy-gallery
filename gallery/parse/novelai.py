@@ -39,14 +39,70 @@ def _sampler_name(data: dict[str, Any]) -> str:
     return f"{sampler} · {schedule}" if schedule else sampler
 
 
+def _char_lines(value: Any) -> str:
+    """Character prompts of a V4 caption object, one per line."""
+    if not isinstance(value, dict):
+        return ""
+    caption = value.get("caption") if isinstance(value.get("caption"), dict) else value
+    lines: list[str] = []
+    for entry in caption.get("char_captions") or []:
+        if not isinstance(entry, dict):
+            continue
+        text = str(entry.get("char_caption") or "").strip()
+        if not text:
+            continue
+        label = "char"
+        centers = entry.get("centers")
+        if isinstance(centers, list) and centers and isinstance(centers[0], dict):
+            try:
+                label = "char@{:.2f},{:.2f}".format(
+                    float(centers[0].get("x", 0.0)), float(centers[0].get("y", 0.0)))
+            except (TypeError, ValueError):
+                label = "char"
+        lines.append(f"[{label}] {text}")
+    return "\n".join(lines)
+
+
+def _caption_text(value: Any) -> str:
+    """A prompt value: a plain string, or a V4 caption object."""
+    if isinstance(value, str):
+        return value.strip()
+    if not isinstance(value, dict):
+        return ""
+    caption = value.get("caption") if isinstance(value.get("caption"), dict) else value
+    base = caption.get("base_caption")
+    text = base.strip() if isinstance(base, str) else ""
+    chars = _char_lines(value)
+    if chars and chars not in text:
+        text = f"{text}\n{chars}".strip() if text else chars
+    return text
+
+
 def build_from_novelai(payload: dict[str, Any]) -> dict[str, Any]:
     data = _maybe_json(payload.get("comment")) or _maybe_json(payload.get("sd_metadata"))
 
-    prompt = as_text(data.get("prompt")) or as_text(payload.get("description"))
-    negative = as_text(data.get("uc")) or as_text(data.get("negative_prompt"))
+    prompt = _caption_text(data.get("prompt")) or _caption_text(data.get("v4_prompt"))
+    if not prompt:
+        prompt = as_text(payload.get("description"))
+    else:
+        chars = _char_lines(data.get("v4_prompt"))
+        if chars and chars not in prompt:
+            prompt = f"{prompt}\n{chars}"
+    negative = (_caption_text(data.get("uc"))
+                or _caption_text(data.get("v4_negative_prompt"))
+                or _caption_text(data.get("negative_prompt")))
+
+    software = (as_text(data.get("Software")) or as_text(data.get("Source"))
+                or as_text(payload.get("software")) or as_text(payload.get("source")))
+    checkpoints = ([{"name": software, "path": software, "node": None,
+                     "node_class": "novelai", "title": "Model"}] if software else [])
 
     extras: list[dict[str, Any]] = []
     for key, label in (
+        ("request_type", "Request type"),
+        ("uncond_scale", "Uncond scale"),
+        ("add_original_image", "Original image"),
+        ("legacy_v3_extend", "Legacy v3 extend"),
         ("noise_schedule", "Noise schedule"),
         ("sm", "SMEA"),
         ("sm_dyn", "SMEA DYN"),
@@ -89,7 +145,8 @@ def build_from_novelai(payload: dict[str, Any]) -> dict[str, Any]:
         "source": "novelai",
         "positive": prompt,
         "negative": negative,
-        "models": {"checkpoints": [], "unet": [], "vae": [], "clip": [], "clip_skip": None},
+        "models": {"checkpoints": checkpoints, "unet": [], "vae": [], "clip": [],
+                   "clip_skip": None},
         "loras": [],
         "samplers": [sampler_pass],
         "latent": {
@@ -117,5 +174,9 @@ def looks_like_novelai(payload: dict[str, Any]) -> bool:
     if not data:
         return False
     # A Comment chunk that carries a prompt and sampler parameters is NovelAI's;
-    # other tools also use Comment, but not with this shape.
-    return bool(data.get("prompt") and (data.get("steps") or data.get("sampler") or data.get("seed")))
+    # other tools also use Comment, but not with this shape. V4 may keep the
+    # text only in the caption objects, so prompt alone is not required.
+    has_prompt = bool(data.get("prompt") or data.get("v4_prompt") or data.get("Description"))
+    has_params = bool(data.get("steps") or data.get("sampler") or data.get("seed")
+                      or data.get("scale") or data.get("noise_schedule"))
+    return bool(has_prompt and has_params)

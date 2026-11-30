@@ -159,8 +159,50 @@ def case_moss_family() -> None:
     check(model_wins and model_wins["key"] == "krea2", "model name outranks the file name", model_wins)
 
 
+def case_novelai_v4() -> None:
+    # V4 organises the prompt as caption objects: base_caption plus one entry per
+    # character, and the negative prompt moves to v4_negative_prompt.
+    comment = {
+        "prompt": "1girl, outdoors",
+        "uc": "",
+        "v4_prompt": {"caption": {
+            "base_caption": "1girl, outdoors, sunset",
+            "char_captions": [
+                {"char_caption": "silver hair, blue eyes", "centers": [{"x": 0.4, "y": 0.5}]},
+            ],
+        }},
+        "v4_negative_prompt": {"caption": {"base_caption": "lowres, bad anatomy"}},
+        "steps": 23, "scale": 5, "seed": 7, "sampler": "k_euler_ancestral",
+        "noise_schedule": "karras", "width": 832, "height": 1216,
+        "Software": "NovelAI Diffusion V4.5", "request_type": "PromptGenerate",
+    }
+    recipe = build_recipe({"comment": json.dumps(comment)})
+    check(recipe["source"] == "novelai", "v4 comment detected as novelai", recipe["source"])
+    check(recipe["positive"].startswith("1girl, outdoors"),
+          "v4 keeps the plain prompt field", recipe["positive"][:40])
+
+    # V4 files that leave `prompt` empty must fall back to the caption object.
+    del comment["prompt"]
+    fallback = build_recipe({"comment": json.dumps(comment)})
+    check("sunset" in fallback["positive"], "v4 falls back to base_caption",
+          fallback["positive"][:40])
+    check("[char@" in recipe["positive"], "v4 character prompt added", recipe["positive"][-40:])
+    check(recipe["negative"].startswith("lowres"), "v4 negative prompt read", recipe["negative"][:24])
+    check((recipe["models"]["checkpoints"] or [{}])[0].get("name") == "NovelAI Diffusion V4.5",
+          "v4 model name recorded", recipe["models"]["checkpoints"])
+    check(any(e["label"] == "Request type" for e in recipe["extras"]), "v4 request type shown",
+          [e["label"] for e in recipe["extras"]])
+
+
+def case_stealth_prompt() -> None:
+    # Some writers hide nothing but the prompt text.
+    recipe = build_recipe({"stealth_text": "Masters work, Best quality, 1girl"})
+    check(recipe["source"] == "stealth", "prompt-only stealth recognised", recipe["source"])
+    check(recipe["positive"].startswith("Masters work"), "its prompt is kept", recipe["positive"][:30])
+
+
 for case in (case_conditioning_pair, case_zeroed_negative, case_lora_rows, case_a1111, case_novelai,
-             case_moss_family):
+             case_moss_family, case_novelai_v4, case_stealth_prompt):
     print(f"{case.__name__}:")
     case()
 

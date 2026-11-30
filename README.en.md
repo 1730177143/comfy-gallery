@@ -92,7 +92,8 @@ Only when no ComfyUI page is open at all does one get opened. The button is disa
 | --- | --- |
 | ComfyUI `prompt` | The API graph written by the built-in `SaveImage` and similar nodes; the most complete reading |
 | Automatic1111 `parameters` | The flat parameter string written by ComfyUI-Image-Saver and others, including `<lora:...>` tags |
-| NovelAI `Comment` | The JSON NovelAI writes (prompt, uc, steps, scale, seed, sampler, size); the older `sd-metadata` chunk is accepted too |
+| NovelAI `Comment` | The JSON NovelAI writes (prompt, uc, steps, scale, seed, sampler, size); the older `sd-metadata` chunk is accepted too, and the V4 / V4.5 `v4_prompt` / `char_captions` structure is flattened |
+| NovelAI steganography | Images saved "without metadata" (and anything written by `sd-webui-stealth-pnginfo`) hide the payload in the **low bit of the alpha channel**, with no text chunk at all. Both `stealth_pngcomp` (gzip/deflate) and `stealth_pnginfo` (raw) are decoded, trying column-first and raster orders. |
 | `workflow` only | When a file stored the editor graph but not the executed one, core nodes are read approximately and the panel says so |
 | No metadata | Still listed and browsable, labelled as having no metadata |
 

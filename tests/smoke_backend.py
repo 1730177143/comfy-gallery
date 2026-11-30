@@ -53,6 +53,22 @@ for suffix in ("a", "b"):
                   ]))
     Image.new("RGB", (64, 64), (40, 60, 90)).save(OUTPUT / f"shared-{suffix}.png", pnginfo=info)
 
+# A ComfyUI sample written here rather than copied, so the "comfy recipes" check
+# does not depend on whatever happens to be in the real output folder.
+comfy_info = PngImagePlugin.PngInfo()
+comfy_info.add_text("prompt", json.dumps({
+    "1": {"class_type": "CheckpointLoaderSimple",
+          "inputs": {"ckpt_name": "fixture_sdxl_base.safetensors"}},
+    "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "a fixture prompt", "clip": ["1", 1]}},
+    "3": {"class_type": "KSampler",
+          "inputs": {"seed": 1234, "steps": 18, "cfg": 6.5, "sampler_name": "euler",
+                     "scheduler": "normal", "denoise": 1.0,
+                     "model": ["1", 0], "positive": ["2", 0], "negative": ["2", 0],
+                     "latent_image": ["2", 0]}},
+}, separators=(",", ":")))
+comfy_info.add_text("workflow", json.dumps({"nodes": [], "links": []}, separators=(",", ":")))
+Image.new("RGB", (64, 64), (20, 30, 40)).save(OUTPUT / "comfy-fixture.png", pnginfo=comfy_info)
+
 # Bare file with no metadata at all.
 bare = next(p for p in samples if p.name.startswith("pose_"))
 shutil.copy2(bare, OUTPUT / "no-metadata.png")
@@ -171,6 +187,53 @@ if with_model:
     gallery.set_base_model(subject["id"], "")
     cleared = gallery.item(subject["id"])["entry"]
     check(cleared["base_source"] == "auto", "reset restores the detected base")
+
+# --- NovelAI's hidden (steganographic) metadata ------------------------------
+# The prompt sits in the low bit of each alpha value; nothing is in the chunks.
+def write_stealth_png(path, wrapper: dict) -> None:
+    import json as _json
+
+    from PIL import Image
+
+    payload = _json.dumps(wrapper, separators=(",", ":")).encode("utf-8")
+    bits = []
+    for byte in b"stealth_pnginfo":
+        bits.extend((byte >> shift) & 1 for shift in range(7, -1, -1))
+    for byte in (len(payload) * 8).to_bytes(4, "big"):
+        bits.extend((byte >> shift) & 1 for shift in range(7, -1, -1))
+    for byte in payload:
+        bits.extend((byte >> shift) & 1 for shift in range(7, -1, -1))
+
+    side = 64
+    assert len(bits) < side * side * 8, "fixture payload too large for its canvas"
+    rgba = bytearray()
+    for index in range(side * side):
+        bit = bits[index] if index < len(bits) else 0
+        rgba += bytes((0, 0, 0, 254 + bit))
+    image = Image.frombytes("RGBA", (side, side), bytes(rgba))
+    image.save(path, format="PNG")
+
+
+inner = {"prompt": "stealth test prompt", "uc": "lowres", "steps": 20, "scale": 6,
+         "seed": 11, "sampler": "k_euler", "noise_schedule": "karras",
+         "width": 64, "height": 64, "Software": "NovelAI Diffusion V4.5"}
+stealth_path = OUTPUT / "stealth-sample.png"
+write_stealth_png(stealth_path, {"Description": "stealth test prompt",
+                                 "Software": "NovelAI Diffusion V4.5",
+                                 "Comment": json.dumps(inner, separators=(",", ":"))})
+
+gallery.index_files([stealth_path])
+hidden = gallery.item("output:stealth-sample.png")
+check(hidden is not None, "the steganographic file was indexed at all")
+if hidden:
+    check(hidden["recipe"]["source"] == "novelai", "hidden metadata recognised as NovelAI",
+          hidden["recipe"]["source"])
+    check(hidden["recipe"]["positive"].startswith("stealth test prompt"),
+          "prompt recovered from the alpha channel", hidden["recipe"]["positive"][:30])
+    check(hidden["entry"]["base_model"] == "novelai", "base model set from the hidden payload",
+          hidden["entry"]["base_model"])
+    check((hidden["recipe"]["samplers"] or [{}])[0].get("steps") == 20,
+          "steps recovered from the hidden payload")
 
 # --- indexing a single freshly saved file -----------------------------------
 fresh = OUTPUT / "brand-new.png"

@@ -9,7 +9,8 @@ import { el, svgIcon } from "./dom.js";
 import { t } from "./i18n.js";
 import { thumbUrl } from "./api.js";
 
-const SOURCE_LABEL = { a1111: "A1111", comfy: "ComfyUI", novelai: "NovelAI", "comfy-ui": "UI", video: "Video", none: "—" };
+const SOURCE_LABEL = { a1111: "A1111", comfy: "ComfyUI", novelai: "NovelAI", stealth: "Hidden",
+  "comfy-ui": "UI", video: "Video", none: "—" };
 
 const BASE_LABEL = {
   novelai: "NAI", moss: "MOSS", krea2: "KR2", flux: "FLUX", sdxl: "XL", illustrious: "IL", noobai: "NOOB",
